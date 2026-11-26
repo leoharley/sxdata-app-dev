@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,9 @@ import '../services/platform_caps.dart';
 import '../services/web_media_store/web_media_store.dart';
 import 'package:path_provider/path_provider.dart';
 import '../estruturado/estruturado_provider.dart';
+import '../services/relatorio_erros.dart';
+import '../services/situacao_aparelho.dart';
+import '../services/registro_tentativas.dart';
 
 class FormProvider with ChangeNotifier {
   FormResponse? _currentForm;
@@ -1575,6 +1579,11 @@ class FormProvider with ChangeNotifier {
         );
       }
 
+      final divergencia = conferirPartes(result, paraEnviar.toJson());
+      if (divergencia != null) {
+        return (success: false, message: divergencia);
+      }
+
       if (paraEnviar.id != null) {
         await LocalStorageService.updateFormSyncStatus(
           paraEnviar.id!,
@@ -1606,7 +1615,6 @@ class FormProvider with ChangeNotifier {
   /// A versão web grava o áudio em partes (audio_web_<sessão>_p<n>) e a
   /// coleta cita só a primeira: qualquer parte pendente da mesma sessão
   /// também segura a coleta.
-  @visibleForTesting
   static List<String> pendingMediaOfForm(
       FormResponse form, Set<String> pending) {
     if (pending.isEmpty) return const [];
@@ -1631,6 +1639,9 @@ class FormProvider with ChangeNotifier {
   }
 
   /// Nomes de tudo o que ainda está na fila de envio do aparelho.
+  /// Fotos e áudios ainda na fila do aparelho (tela de envios pendentes).
+  Future<Set<String>> midiasPendentes() => _pendingMediaNames();
+
   Future<Set<String>> _pendingMediaNames() async {
     final names = <String>{};
     if (PlatformCaps.hasFileSystem) {
@@ -1704,7 +1715,40 @@ class FormProvider with ChangeNotifier {
     return algumaVolta;
   }
 
+  /// Confirmação por parte do forms/submit: com `partes.respostas`, ele
+  /// precisa ser igual ao número de itens com question_id enviados. Servidor
+  /// antigo (sem `partes`) ou reenvio já gravado (sem `respostas`): vale a
+  /// regra de sempre (success + id). `revisao: pendente` não é falha.
+  /// Devolve a mensagem da divergência, ou null se está tudo certo.
+  @visibleForTesting
+  static String? conferirPartes(Map<String, dynamic> result, Map<String, dynamic> enviado) {
+    final partes = result['partes'];
+    if (partes is! Map || partes['respostas'] is! num) return null;
+    final enviadas = ((enviado['responses'] as List?) ?? const [])
+        .where((r) => r is Map && r['question_id'] != null)
+        .length;
+    final gravadas = (partes['respostas'] as num).toInt();
+    if (gravadas == enviadas) return null;
+    return 'O servidor confirmou $gravadas de $enviadas respostas. A coleta '
+        'continua no aparelho e será reenviada.';
+  }
+
+  /// Sincroniza tudo e, ao fim (com ou sem sucesso), manda a situação do
+  /// aparelho ao painel e os erros guardados. Essas duas chamadas nunca
+  /// bloqueiam a sincronização.
   Future<int> syncPendingForms() async {
+    var enviados = 0;
+    try {
+      enviados = await _sincronizarTudo();
+      return enviados;
+    } finally {
+      if (enviados > 0) await SituacaoAparelho.registrarEnvio();
+      unawaited(SituacaoAparelho.enviar(forcar: true));
+      unawaited(RelatorioErros.enviarPendentes());
+    }
+  }
+
+  Future<int> _sincronizarTudo() async {
     print('🔄 === SINCRONIZAÇÃO COMPLETA (FORMULÁRIOS + FOTOS) ===');
     print('🔄 Timestamp: ${DateTime.now()}');
     _lastSyncError = null;
@@ -1809,6 +1853,7 @@ class FormProvider with ChangeNotifier {
 
           // Tentar sincronizar com o servidor
           print('🌐 Enviando para API...');
+          if (form.id != null) await RegistroTentativas.tentativa(form.id!);
           final result = await ApiService.submitForm(form);
 
           print('📋 Resposta da API: $result');
@@ -1826,6 +1871,14 @@ class FormProvider with ChangeNotifier {
               _lastSyncError ??=
                   'O servidor respondeu sem confirmar o registro. As '
                   'respostas continuam salvas no aparelho.';
+              if (form.id != null) await RegistroTentativas.erro(form.id!, 'Servidor respondeu sem o id do registro.');
+            } else if (conferirPartes(result, formMap) != null) {
+              // Confirmação por parte: o servidor gravou menos respostas do
+              // que as enviadas. Fica pendente; o reenvio usa o mesmo
+              // client_id e o servidor não duplica.
+              print('⚠️ Coleta ${form.id}: ${conferirPartes(result, formMap)}');
+              _lastSyncError ??= conferirPartes(result, formMap);
+              if (form.id != null) await RegistroTentativas.erro(form.id!, conferirPartes(result, formMap)!);
             } else if (form.id != null &&
                 await _requeueMissingMedia(result['missing_media'])) {
               // O painel gravou a coleta mas não tem a foto/áudio que ela
@@ -1833,6 +1886,7 @@ class FormProvider with ChangeNotifier {
               // coleta fica pendente. Na próxima sincronização a mídia sobe
               // e o reenvio (deduplicado por client_id) confirma a coleta.
               print('📸 Coleta ${form.id} gravada sem a mídia; reenviando');
+              await RegistroTentativas.erro(form.id!, 'Foto ou áudio não chegou ao painel; será reenviado.');
               _lastSyncError ??=
                   'Uma foto não tinha chegado ao painel e será reenviada. '
                   'Sincronize de novo para concluir.';
@@ -1849,6 +1903,7 @@ class FormProvider with ChangeNotifier {
                 syncedAt: DateTime.now(),
               );
               formsSyncedCount++;
+              await RegistroTentativas.limpar(form.id!);
               print(duplicada
                   ? '✅ Formulário ${form.id} JÁ ESTAVA no painel '
                       '(dedup por client_id, id: $serverId)'
@@ -1861,6 +1916,7 @@ class FormProvider with ChangeNotifier {
             print('⚠️ Falha ao sincronizar formulário ${form.id}: ${result['message']}');
             _lastSyncError = result['message']?.toString() ??
                 'O servidor recusou o formulário sem informar o motivo.';
+            if (form.id != null) await RegistroTentativas.erro(form.id!, _lastSyncError!);
           }
         } on PermanentSubmitException catch (e) {
           // Reenviar o mesmo corpo daria o mesmo erro. Marca a coleta para
@@ -1869,12 +1925,18 @@ class FormProvider with ChangeNotifier {
           print('🛑 Erro permanente no formulário ${form.id}: ${e.message}');
           if (form.id != null) {
             await LocalStorageService.updateFormSyncStatus(form.id!, 'error');
+            await RegistroTentativas.erro(form.id!, e.message);
           }
           _lastSyncError = e.message;
         } catch (e, stackTrace) {
           print('❌ Erro ao sincronizar formulário ${form.id}: $e');
+          // Status inesperado do servidor (não falta de rede) vai ao painel
+          if (e.toString().contains('HTTP ')) {
+            RelatorioErros.registrar(e, nivel: 'aviso', tela: 'sincronizacao: forms/submit');
+          }
           print('📋 Stack trace: $stackTrace');
           _lastSyncError = e.toString().replaceAll('Exception: ', '');
+          if (form.id != null) await RegistroTentativas.erro(form.id!, _lastSyncError!);
         }
       }
 

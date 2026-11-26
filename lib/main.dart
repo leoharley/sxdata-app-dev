@@ -9,6 +9,7 @@ import 'providers/stats_provider.dart';
 import 'providers/form_provider.dart';
 import 'providers/history_provider.dart';
 import 'estruturado/estruturado_provider.dart';
+import 'services/relatorio_erros.dart';
 import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'utils/theme.dart';
@@ -16,6 +17,10 @@ import '../providers/question_analysis_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Erros não tratados vão para o painel (Controle > Erros do sistema),
+  // sem dados pessoais.
+  RelatorioErros.instalar();
 
   // Teto do cache de imagens. O padrão do Flutter (1000 imagens / 100 MB)
   // é pensado para aparelho com folga de memória; em celular de 2 GB

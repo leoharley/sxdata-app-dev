@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../services/relatorio_erros.dart';
 import 'armazenamento.dart';
 import 'modelos.dart';
 
@@ -62,6 +63,7 @@ class RepositorioEstruturado {
         // Registro ilegível: fica no armazenamento (não se apaga coleta),
         // mas não derruba a lista.
         print('⚠️ Entrevista estruturada ilegível ($k): $e');
+        RelatorioErros.registrar(e, nivel: 'fatal', tela: 'storage: entrevista estruturada ilegível');
       }
     }
     out.sort((x, y) => y.atualizadaEm.compareTo(x.atualizadaEm));

@@ -16,6 +16,9 @@ class ApiService {
   );
   //static const String baseUrl = 'http://localhost/painel_sxdata/api';
 
+  /// Cabeçalhos com o token do aplicador (serviços de situação e erros).
+  static Future<Map<String, String>> headers() => _getHeaders();
+
   static Future<Map<String, String>> _getHeaders() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('auth_token');

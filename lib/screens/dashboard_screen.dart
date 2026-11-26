@@ -29,6 +29,9 @@ import '../services/api_service.dart';
 import '../utils/ambiente.dart';
 import '../estruturado/estruturado_provider.dart';
 import '../estruturado/telas/secao_estruturados.dart';
+import '../services/situacao_aparelho.dart';
+import '../services/relatorio_erros.dart';
+import 'envios_pendentes_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -58,6 +61,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   StreamSubscription<ConnectivityResult>? _connectivitySub;
   bool _hasNetwork = true;
 
+  /// Situação do aparelho para o painel (Controle > Aparelhos): ao abrir e,
+  /// com o app aberto, no máximo a cada 15 minutos.
+  Timer? _heartbeat;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +72,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     _loadData();
     _loadAppVersion();
     _watchConnectivity();
+    SituacaoAparelho.enviar(forcar: true);
+    RelatorioErros.enviarPendentes();
+    _heartbeat = Timer.periodic(SituacaoAparelho.intervalo, (_) => SituacaoAparelho.enviar());
   }
 
   /// O app pode ficar aberto em segundo plano por horas. Ao voltar ao
@@ -84,6 +94,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySub?.cancel();
+    _heartbeat?.cancel();
     super.dispose();
   }
 
@@ -286,6 +297,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   _buildWelcomeCard(user),
                                   const SizedBox(height: 20),
                                   _buildPendingFormsCard(),
+                                  _botaoEnviosPendentes(),
                                   if (_syncedCount > 0) ...[
                                     const SizedBox(height: 20),
                                     _buildSentFormsCard(),
@@ -314,6 +326,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   const SizedBox(height: 20),
                                   // Card de Formulários Pendentes
                                   _buildPendingFormsCard(),
+                                  _botaoEnviosPendentes(),
                                   // Coletas já confirmadas pelo painel.
                                   // Card próprio: continua acessível mesmo
                                   // com a fila de pendentes zerada.
@@ -694,6 +707,24 @@ class _DashboardScreenState extends State<DashboardScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Situação de cada envio, tentativas, "Tentar agora" e exportação.
+  Widget _botaoEnviosPendentes() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const EnviosPendentesScreen()),
+          );
+          if (mounted) _loadPendingForms();
+        },
+        icon: const Icon(Icons.pending_actions, size: 18),
+        label: const Text('Envios pendentes: detalhes'),
       ),
     );
   }

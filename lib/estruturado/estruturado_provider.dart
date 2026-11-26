@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../services/api_service.dart';
 import '../services/photo_storage_service.dart';
 import '../services/platform_caps.dart';
+import '../services/relatorio_erros.dart';
 import 'envio.dart';
 import 'modelos.dart';
 import 'repositorio.dart';
@@ -47,7 +48,14 @@ class EstruturadoProvider with ChangeNotifier {
   /// Fila padrão: API real e recolocação de fotos do aparelho.
   static SincronizadorEstruturado sincronizadorPadrao() => SincronizadorEstruturado(
         repo: RepositorioEstruturado(),
-        enviar: ApiService.enviarEstruturado,
+        enviar: (corpo) async {
+          final r = await ApiService.enviarEstruturado(corpo);
+          if (!const [200, 400, 401, 404, 413, 422].contains(r.status)) {
+            RelatorioErros.registrar('estruturado/enviar HTTP ${r.status}: ${r.corpo?['message'] ?? ''}',
+                nivel: 'aviso', tela: 'sincronizacao: estruturado/enviar');
+          }
+          return r;
+        },
         recolocarMidia: (nome) async => PlatformCaps.hasFileSystem ? PhotoStorageService.requeue(nome) : false,
       );
 

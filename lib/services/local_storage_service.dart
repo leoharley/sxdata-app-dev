@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/questionnaire.dart';
 import '../models/form_response.dart';
+import 'relatorio_erros.dart';
 
 class LocalStorageService {
   static const String _questionnairesKey = 'questionnaires';
@@ -269,6 +270,7 @@ class LocalStorageService {
             print('✅ Formulário $i carregado (ID: ${form.id}, Status: ${form.syncStatus})');
           } catch (e) {
             print('❌ Erro ao carregar formulário $i: $e');
+            RelatorioErros.registrar(e, nivel: 'aviso', tela: 'storage: coleta ilegível');
             // Continua com os outros
           }
         }
@@ -278,6 +280,7 @@ class LocalStorageService {
         
       } catch (e) {
         print('❌ Erro ao decodificar JSON: $e');
+        RelatorioErros.registrar(e, nivel: 'fatal', tela: 'storage: lista de coletas ilegível');
         print('📋 JSON problemático (primeiros 200 chars): ${jsonString.substring(0, jsonString.length > 200 ? 200 : jsonString.length)}');
         return [];
       }
