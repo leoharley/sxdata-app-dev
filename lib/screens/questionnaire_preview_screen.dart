@@ -6,6 +6,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/questionnaire.dart';
 import '../providers/questionnaire_provider.dart';
 import '../services/platform_caps.dart';
+import '../pea/pea_avaliacao.dart';
 import 'consent_screen.dart';
 import 'question_screen.dart';
 
@@ -584,6 +585,25 @@ class _QuestionnairePreviewScreenState
     //    acabado de ligar "requer foto", que exige câmera).
     final permissionsOk = await _ensurePermissionsBeforeStart(questionnaire);
     if (!permissionsOk || !mounted) return;
+
+    // PEA Gerdau — Avaliação da atividade: público antes, opções do público,
+    // anônima (sem consentimento identificado) e leitura assistida.
+    if (PeaAvaliacao.ehPea(questionnaire)) {
+      final publico = await PeaAvaliacao.escolherPublico(context);
+      if (publico == null || !mounted) return;
+      final adaptado = PeaAvaliacao.adaptar(questionnaire, publico);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (ctx) => PeaAvaliacao.leituraAssistida(
+            ctx,
+            publico,
+            QuestionScreen(questionnaire: adaptado, currentQuestionIndex: 0),
+          ),
+        ),
+      );
+      return;
+    }
 
     if (questionnaire.requiresConsent) {
       Navigator.push(
