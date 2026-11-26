@@ -14,8 +14,15 @@ class WebMediaStore {
   static const _dbName = 'sxdata_media';
   static const _storeName = 'media';
   static const _kindIndex = 'kind_idx';
+
+  /// Rascunhos e entrevistas dos formulários estruturados (chave = texto,
+  /// valor = JSON). Fica no mesmo banco para uma única versão de esquema.
+  static const estruturadoStore = 'estruturado';
   static Database? _db;
   static bool _persistenceRequested = false;
+
+  /// Banco aberto (com a migração aplicada), para outros serviços web.
+  static Future<Database> abrir() => _open();
 
   static Future<Database> _open() async {
     if (_db != null) return _db!;
@@ -37,7 +44,9 @@ class WebMediaStore {
       // v2: índice por 'kind'. Sem ele, listar as pendências obrigava a ler
       // todos os registros — com os bytes das fotos junto — só para
       // descobrir os nomes.
-      version: 2,
+      // v3: object store 'estruturado' (rascunhos persistentes). A migração
+      // só acrescenta: fotos e áudios pendentes da v2 continuam onde estão.
+      version: 3,
       onUpgradeNeeded: (VersionChangeEvent e) {
         final db = e.database;
         final store = db.objectStoreNames.contains(_storeName)
@@ -46,6 +55,9 @@ class WebMediaStore {
 
         if (!store.indexNames.contains(_kindIndex)) {
           store.createIndex(_kindIndex, 'kind');
+        }
+        if (!db.objectStoreNames.contains(estruturadoStore)) {
+          db.createObjectStore(estruturadoStore);
         }
       },
     );

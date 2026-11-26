@@ -27,6 +27,8 @@ import '../services/photo_storage_service.dart';
 import 'question_analysis_screen.dart';
 import '../services/api_service.dart';
 import '../utils/ambiente.dart';
+import '../estruturado/estruturado_provider.dart';
+import '../estruturado/telas/secao_estruturados.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -74,6 +76,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       print('▶️ App em primeiro plano — atualizando questionários do painel');
       Provider.of<QuestionnaireProvider>(context, listen: false)
           .loadQuestionnaires();
+      Provider.of<EstruturadoProvider>(context, listen: false).carregar();
     }
   }
 
@@ -124,6 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       context,
       listen: false,
     );
+    Provider.of<EstruturadoProvider>(context, listen: false).carregar();
     await questionnaireProvider.loadQuestionnaires();
 
     if (mounted && questionnaireProvider.error == null) {
@@ -147,6 +151,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     // "Verificando..." até a chamada desistir).
     await Future.wait([
       questionnaireProvider.loadQuestionnaires(),
+      Provider.of<EstruturadoProvider>(context, listen: false).carregar(),
       _loadPendingForms(),
     ]);
 
@@ -386,6 +391,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                                     );
                                   },
                                 ),
+                                const SecaoEstruturados(),
                                 Consumer<QuestionnaireProvider>(
                                   builder: (context, provider, child) {
                                     if (provider.isLoading) {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/form_response.dart';
+import '../estruturado/envio.dart' show RespostaHttp;
 
 class ApiService {
   // Producao por padrao. Para apontar outro ambiente, passe no build:
@@ -96,6 +97,53 @@ class ApiService {
     } catch (e) {
       throw Exception('Failed to load questionnaires: $e');
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Formulários estruturados (domicílio + moradores): fluxo próprio
+  // ---------------------------------------------------------------------------
+
+  static Map<String, dynamic>? _jsonOuNull(String body) {
+    try {
+      final d = jsonDecode(body);
+      return d is Map<String, dynamic> ? d : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// GET api/estruturado/formularios. Lança exceção em falha de rede ou
+  /// resposta não 200 (o provider mantém o cache).
+  static Future<Map<String, dynamic>> getFormulariosEstruturados() async {
+    final response = await http
+        .get(Uri.parse('$baseUrl/estruturado/formularios'), headers: await _getHeaders())
+        .timeout(const Duration(seconds: 30));
+    final data = _jsonOuNull(response.body);
+    if (response.statusCode == 200 && data != null) return data;
+    throw Exception(data?['message'] ?? 'HTTP ${response.statusCode}');
+  }
+
+  /// POST api/estruturado/enviar. Devolve status e corpo sem lançar por
+  /// status: quem decide se libera a entrevista é Envio.interpretar.
+  static Future<RespostaHttp> enviarEstruturado(Map<String, dynamic> corpo) async {
+    final response = await http
+        .post(Uri.parse('$baseUrl/estruturado/enviar'),
+            headers: await _getHeaders(), body: jsonEncode(corpo))
+        .timeout(const Duration(seconds: 90));
+    return RespostaHttp(response.statusCode, _jsonOuNull(response.body));
+  }
+
+  /// GET api/estruturado/entrevistados (incremental com [desde]).
+  static Future<Map<String, dynamic>> getEntrevistados({int? projectId, String? desde}) async {
+    final q = <String, String>{
+      if (projectId != null) 'project_id': '$projectId',
+      if (desde != null) 'desde': desde,
+    };
+    final uri = Uri.parse('$baseUrl/estruturado/entrevistados').replace(queryParameters: q.isEmpty ? null : q);
+    final response = await http.get(uri, headers: await _getHeaders()).timeout(const Duration(seconds: 30));
+    final data = _jsonOuNull(response.body);
+    if (response.statusCode == 200 && data != null) return data;
+    throw Exception(data?['message'] ?? 'HTTP ${response.statusCode}');
   }
 
   static Future<Map<String, dynamic>> submitForm(FormResponse form) async {

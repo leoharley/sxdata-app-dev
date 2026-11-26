@@ -208,6 +208,22 @@ class EstruturaMotor {
     return r;
   }
 
+  /// Condição avaliada no escopo do domicílio (ex.: o "se" de uma etapa).
+  bool condicaoDomicilio(
+    String expr,
+    Map<String, Map<String, dynamic>> respostas, {
+    List<Map<String, dynamic>> moradores = const [],
+    Map<String, dynamic> contexto = const {},
+  }) {
+    final dom = Escopo._(this, 'domicilio', respostas, null, null);
+    dom._contexto = contexto;
+    dom._moradores = [
+      for (var i = 0; i < moradores.length; i++)
+        Escopo._(this, 'morador', _respostas(moradores[i]['respostas']), moradores[i], dom)
+    ];
+    return dom.condicao(expr);
+  }
+
   /// Quantidade de repetições: pelo número informado numa questão, e o máximo.
   void _checarGrupo(String g, int n, Escopo dom, Avaliacao r) {
     final etapa = _grupos[g]!;

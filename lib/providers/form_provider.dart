@@ -15,6 +15,7 @@ import '../services/photo_storage_service.dart';
 import '../services/platform_caps.dart';
 import '../services/web_media_store/web_media_store.dart';
 import 'package:path_provider/path_provider.dart';
+import '../estruturado/estruturado_provider.dart';
 
 class FormProvider with ChangeNotifier {
   FormResponse? _currentForm;
@@ -1878,6 +1879,19 @@ class FormProvider with ChangeNotifier {
       }
 
       totalSynced += formsSyncedCount;
+
+      // Formulários estruturados (domicílio + moradores): fila própria,
+      // depois das mídias. Entrevista com foto/áudio ainda na fila espera.
+      try {
+        final r = await EstruturadoProvider.sincronizadorPadrao()
+            .sincronizar(midiasPendentes: pendingMedia);
+        totalSynced += r.enviadas;
+        if (r.mensagem != null) _lastSyncError ??= r.mensagem;
+      } catch (e) {
+        print('❌ Erro na fila de entrevistas estruturadas: $e');
+        _lastSyncError ??= 'Erro ao enviar entrevistas domiciliares: $e';
+      }
+
       print('📋 === RESULTADO FASE 1 ===');
       print('📋 Formulários sincronizados: $formsSyncedCount de ${pendingForms.length}');
 
