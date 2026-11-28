@@ -4,7 +4,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/questionnaire.dart';
+import '../providers/form_provider.dart';
 import '../providers/questionnaire_provider.dart';
+import '../widgets/point_picker_sheet.dart';
 import '../services/platform_caps.dart';
 import '../pea/pea_avaliacao.dart';
 import 'consent_screen.dart';
@@ -586,7 +588,14 @@ class _QuestionnairePreviewScreenState
     final permissionsOk = await _ensurePermissionsBeforeStart(questionnaire);
     if (!permissionsOk || !mounted) return;
 
-    // PEA Gerdau — Avaliação da atividade: público antes, opções do público,
+    // 3. Ponto de campo (mapa integrado), se o projeto tiver pontos. Sempre
+    //    grava a escolha, inclusive "sem ponto": uma escolha de coleta
+    //    abandonada não passa para a próxima.
+    final escolha = await PointPickerSheet.escolher(context, questionnaire);
+    if (escolha == null || !mounted) return;
+    context.read<FormProvider>().vincularProximaColetaAoPonto(escolha.$2);
+
+    // 4. PEA Gerdau — Avaliação da atividade: público antes, opções do público,
     // anônima (sem consentimento identificado) e leitura assistida.
     if (PeaAvaliacao.ehPea(questionnaire)) {
       final publico = await PeaAvaliacao.escolherPublico(context);
