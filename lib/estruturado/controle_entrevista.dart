@@ -91,20 +91,27 @@ class ControleEntrevista extends ChangeNotifier {
     return ps.isEmpty ? null : ps.first;
   }
 
+  /// Condição da etapa ("se"), avaliada no domicílio. Sem condição, aberta.
+  bool _condicaoDaEtapa(int i) {
+    final se = etapas[i]['se']?.toString();
+    return se == null ||
+        se.isEmpty ||
+        motor.condicaoDomicilio(se, e.respostas,
+            moradores: [for (final m in e.moradores) m.paraMotor()], contexto: e.contexto);
+  }
+
   bool etapaAberta(int i) {
     switch (tipoEtapa(i)) {
       case 'moradores':
-        return true;
+        // Ex.: recusa na abordagem fecha a lista de moradores.
+        return _condicaoDaEtapa(i);
       case 'domicilio':
         return paginas(i, null).isNotEmpty;
       case 'morador':
+        if (!_condicaoDaEtapa(i)) return false;
         return e.moradores.isEmpty || e.moradores.any((m) => paginas(i, m.clientId).isNotEmpty);
       default:
-        final se = etapas[i]['se']?.toString();
-        return se == null ||
-            se.isEmpty ||
-            motor.condicaoDomicilio(se, e.respostas,
-                moradores: [for (final m in e.moradores) m.paraMotor()], contexto: e.contexto);
+        return _condicaoDaEtapa(i);
     }
   }
 
@@ -516,7 +523,7 @@ class ControleEntrevista extends ChangeNotifier {
     }
     for (var i = 0; i < etapas.length; i++) {
       final t = tipoEtapa(i);
-      if (t == 'morador') {
+      if (t == 'morador' && _condicaoDaEtapa(i)) {
         for (final m in e.moradores) {
           if (statusMorador(i, m) != 'concluido') {
             out.add((

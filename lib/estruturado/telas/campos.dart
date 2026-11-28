@@ -371,14 +371,27 @@ class CampoQuestao extends StatelessWidget {
     final marcadas = [for (final x in (_v is List ? _v as List : const [])) x.toString()];
     final comps = Map<String, dynamic>.from(resp?['complementos'] as Map? ?? const {});
     final exclusivas = {for (final o in opcoes) if (o['exclusiva'] == true) o['valor'].toString()};
+    // [multipla max=N]: atingido o limite, as outras opções (não exclusivas) ficam travadas
+    final max = p['max_opcoes'] is num ? (p['max_opcoes'] as num).toInt() : 0;
+    final noLimite = max > 0 && marcadas.where((x) => !exclusivas.contains(x)).length >= max;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (max > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'Marque até $max opções${marcadas.isNotEmpty ? ' (${marcadas.length} marcada${marcadas.length == 1 ? '' : 's'})' : ''}.',
+              style: TextStyle(fontSize: 13 * escala, color: noLimite ? Colors.orange.shade800 : Colors.grey.shade700),
+            ),
+          ),
         for (final o in opcoes) ...[
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             activeColor: _azul,
             value: marcadas.contains(o['valor']),
+            enabled: !(noLimite && !marcadas.contains(o['valor']) && !exclusivas.contains(o['valor'].toString())),
             title: Text(o['texto'].toString(), style: TextStyle(fontSize: 16 * escala)),
             onChanged: (sim) {
               final v = o['valor'].toString();

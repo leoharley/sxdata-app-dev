@@ -171,8 +171,10 @@ class EstruturaMotor {
       _checarGrupo(g, lista.length, dom, r);
     });
 
+    // A lista de moradores pode ter "se" (ex.: recusa na abordagem): fechada, não cobra moradores nem regras.
     final em = _etapaMoradores;
-    if (em != null) {
+    final seLista = _textoOuNull(em?['se']);
+    if (em != null && (seLista == null || dom.condicao(seLista))) {
       if (escopos.isEmpty) {
         r.erros.add(const Pendencia(null, null, 'Cadastre ao menos um morador.'));
       }
@@ -381,6 +383,10 @@ class EstruturaMotor {
         if (v is! List || v.isEmpty) {
           erros.add('Questão $n: marque ao menos uma opção.');
           break;
+        }
+        final maxOpcoes = _int(p['max_opcoes']);
+        if (maxOpcoes > 0 && v.length > maxOpcoes) {
+          erros.add('Questão $n: marque no máximo $maxOpcoes opções.');
         }
         for (final x in v) {
           if (!ok.contains(x)) erros.add('Questão $n: opção inválida ($x).');
